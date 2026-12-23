@@ -296,6 +296,12 @@ public class FragmentUtils {
     public static void showPostActivity(Activity activity, int mode, String parentSessionId,
                                         int fid, String tid, int page, String postId, int floor,
                                         String author, String text, String quoteText) {
+        showPostActivity(activity, mode, parentSessionId, fid, tid, page, postId, floor, author, text, quoteText, false);
+    }
+
+    public static void showPostActivity(Activity activity, int mode, String parentSessionId,
+                                        int fid, String tid, int page, String postId, int floor,
+                                        String author, String text, String quoteText, boolean autoPickImage) {
         Intent intent = new Intent(activity, PostActivity.class);
         intent.putExtra(PostFragment.ARG_MODE_KEY, mode);
         intent.putExtra(PostFragment.ARG_FID_KEY, fid);
@@ -310,6 +316,8 @@ public class FragmentUtils {
             intent.putExtra(PostFragment.ARG_FLOOR_AUTHOR_KEY, author);
         if (quoteText != null)
             intent.putExtra(PostFragment.ARG_QUOTE_TEXT_KEY, quoteText);
+        if (autoPickImage)
+            intent.putExtra(PostFragment.ARG_AUTO_PICK_IMAGE, true);
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true));
     }
 

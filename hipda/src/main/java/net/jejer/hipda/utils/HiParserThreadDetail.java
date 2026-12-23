@@ -41,6 +41,10 @@ public class HiParserThreadDetail {
     }
 
     public static DetailListBean parse(Context context, Document doc, String tid) {
+        return parse(context, doc, tid, true);
+    }
+
+    public static DetailListBean parse(Context context, Document doc, String tid, boolean parseNotify) {
         // get last page
         Elements pagesES = doc.select("div#wrap div.forumcontrol div.pages");
         // thread have only 1 page don't have "div.pages"
@@ -58,8 +62,12 @@ public class HiParserThreadDetail {
             }
         }
 
-        new Thread(new HiParserThreadList.ParseNotifyRunnable(context, doc)).start();
-        HiSettingsHelper.updateMobileNetworkStatus(context);
+        if (parseNotify) {
+            new Thread(new HiParserThreadList.ParseNotifyRunnable(context, doc)).start();
+        }
+        if (context != null) {
+            HiSettingsHelper.updateMobileNetworkStatus(context);
+        }
 
         DetailListBean details = new DetailListBean();
         details.setPage(page);

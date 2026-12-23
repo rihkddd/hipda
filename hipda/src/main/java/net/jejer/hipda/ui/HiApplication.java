@@ -9,6 +9,8 @@ import android.text.TextUtils;
 import net.jejer.hipda.R;
 import net.jejer.hipda.async.UpdateHelper;
 import net.jejer.hipda.bean.HiSettingsHelper;
+import net.jejer.hipda.cache.ThreadPreloadCache;
+import net.jejer.hipda.cache.ThreadPreloadManager;
 import net.jejer.hipda.okhttp.CachedDns;
 import net.jejer.hipda.okhttp.OkHttpHelper;
 import net.jejer.hipda.utils.HiUtils;
@@ -164,10 +166,24 @@ public class HiApplication extends Application implements Application.ActivityLi
 
     public void onActivityStarted(Activity activity) {
         visibleActivityCount++;
+        if (visibleActivityCount > 0) {
+            ThreadPreloadManager.getInstance().onAppForeground();
+        }
     }
 
     public void onActivityStopped(Activity activity) {
         visibleActivityCount--;
+        if (visibleActivityCount <= 0) {
+            ThreadPreloadManager.getInstance().onAppBackground();
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
+            ThreadPreloadCache.getInstance().clearMemory();
+        }
     }
 
 }

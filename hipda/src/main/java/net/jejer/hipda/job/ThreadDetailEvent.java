@@ -12,4 +12,6 @@ public class ThreadDetailEvent extends BaseEvent {
     public int mPage;
     public int mLoadingPosition;
     public String mAuthorId;
+    public boolean mSilent;
+    public boolean mFromCache;
 }

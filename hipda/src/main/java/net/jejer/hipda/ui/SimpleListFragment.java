@@ -25,6 +25,7 @@ import net.jejer.hipda.async.NetworkReadyEvent;
 import net.jejer.hipda.async.PostSmsAsyncTask;
 import net.jejer.hipda.bean.SimpleListBean;
 import net.jejer.hipda.bean.SimpleListItemBean;
+import net.jejer.hipda.cache.ThreadPreloadManager;
 import net.jejer.hipda.job.EventCallback;
 import net.jejer.hipda.job.JobMgr;
 import net.jejer.hipda.job.SimpleListEvent;
@@ -481,6 +482,9 @@ public class SimpleListFragment extends BaseFragment
             mMaxPage = list.getMaxPage();
             mSimpleListItemBeans.addAll(list.getAll());
             mSimpleListAdapter.setDatas(mSimpleListItemBeans);
+            if (mType != SimpleListJob.TYPE_SMS && mRecyclerView != null) {
+                mRecyclerView.post(SimpleListFragment.this::schedulePreload);
+            }
         }
 
         @Override
@@ -517,6 +521,28 @@ public class SimpleListFragment extends BaseFragment
     public void onEvent(NetworkReadyEvent event) {
         if (!mInloading && mSimpleListItemBeans.size() == 0)
             refresh();
+    }
+
+    private void schedulePreload() {
+        if (mType == SimpleListJob.TYPE_SMS || mSimpleListItemBeans == null || mSimpleListItemBeans.isEmpty() || mRecyclerView == null) {
+            return;
+        }
+        LinearLayoutManager lm = (LinearLayoutManager) mRecyclerView.getLayoutManager();
+        int headerCount = mSimpleListAdapter != null ? mSimpleListAdapter.getHeaderCount() : 0;
+        int first = 0;
+        int last = Math.min(10, mSimpleListItemBeans.size() - 1);
+        if (lm != null) {
+            int fv = lm.findFirstVisibleItemPosition();
+            int lv = lm.findLastVisibleItemPosition();
+            if (fv >= 0) {
+                first = Math.max(0, fv - headerCount);
+            }
+            if (lv >= fv && lv >= 0) {
+                last = Math.min(mSimpleListItemBeans.size() - 1, Math.max(0, lv - headerCount));
+            }
+        }
+        ThreadPreloadManager.getInstance().updateSimpleList(
+                "simple_" + mType, new ArrayList<>(mSimpleListItemBeans), first, last);
     }
 
 }

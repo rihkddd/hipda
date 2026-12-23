@@ -6,7 +6,7 @@ package net.jejer.hipda.cache;
  */
 public class ImageContainer {
 
-    private static LRUCache<String, ImageInfo> IMAGES = new LRUCache<>(1024);
+    private static LRUCache<String, ImageInfo> IMAGES = new LRUCache<>(4096);
 
     public static void markImageReady(String url, ImageInfo imageInfo) {
         IMAGES.put(url, imageInfo);

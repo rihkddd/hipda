@@ -4,6 +4,7 @@ import android.text.TextUtils;
 
 import net.jejer.hipda.R;
 import net.jejer.hipda.bean.HiSettingsHelper;
+import net.jejer.hipda.cache.ThreadPreloadManager;
 import net.jejer.hipda.okhttp.OkHttpHelper;
 import net.jejer.hipda.okhttp.ParamsMap;
 import net.jejer.hipda.service.NotiHelper;
@@ -69,6 +70,9 @@ public class LoginHelper {
         event2.mManual = manual;
         event2.mStatus = status;
         event2.mMessage = mErrorMsg;
+        if (status == Constants.STATUS_SUCCESS) {
+            ThreadPreloadManager.getInstance().resetAuthBackoff();
+        }
         EventBus.getDefault().postSticky(event2);
 
         return status;

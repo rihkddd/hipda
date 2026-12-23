@@ -5,6 +5,8 @@ import android.text.TextUtils;
 
 import net.jejer.hipda.async.LoginHelper;
 import net.jejer.hipda.bean.DetailListBean;
+import net.jejer.hipda.cache.ThreadPreloadCache;
+import net.jejer.hipda.cache.ThreadPreloadManager;
 import net.jejer.hipda.okhttp.NetworkError;
 import net.jejer.hipda.okhttp.OkHttpHelper;
 import net.jejer.hipda.ui.ThreadDetailFragment;
@@ -32,29 +34,41 @@ public class ThreadDetailJob extends BaseJob {
     private String mGotoPostId;
     private int mPage;
     private int mFetchType;
+    private boolean mUseCache;
+    private boolean mSilent;
 
     private ThreadDetailEvent mEvent;
 
     public ThreadDetailJob(Context context, String sessionId, String tid, String authorId, String gotoPostId, int page, int fetchType, int loadingPosition) {
-        super(sessionId);
+        this(context, sessionId, tid, authorId, gotoPostId, page, fetchType, loadingPosition,
+                fetchType != ThreadDetailFragment.FETCH_REFRESH, false);
+    }
+
+    public ThreadDetailJob(Context context, String sessionId, String tid, String authorId, String gotoPostId, int page, int fetchType, int loadingPosition, boolean useCache, boolean silent) {
+        super(sessionId, silent ? JobMgr.PRIORITY_LOW : JobMgr.PRIORITY_HIGH);
         mCtx = context;
         mTid = tid;
         mAuthorId = authorId;
         mGotoPostId = gotoPostId;
         mPage = page;
         mFetchType = fetchType;
+        mUseCache = useCache;
+        mSilent = silent;
 
         mEvent = new ThreadDetailEvent();
         mEvent.mSessionId = mSessionId;
         mEvent.mFectchType = fetchType;
         mEvent.mPage = page;
         mEvent.mLoadingPosition = loadingPosition;
+        mEvent.mSilent = silent;
     }
 
     @Override
     public void onAdded() {
-        mEvent.mStatus = Constants.STATUS_IN_PROGRESS;
-        EventBus.getDefault().postSticky(mEvent);
+        if (!mSilent) {
+            mEvent.mStatus = Constants.STATUS_IN_PROGRESS;
+            EventBus.getDefault().postSticky(mEvent);
+        }
     }
 
     @Override
@@ -64,42 +78,68 @@ public class ThreadDetailJob extends BaseJob {
         int eventStatus = Constants.STATUS_SUCCESS;
         String eventMessage = "";
         String eventDetail = "";
+        boolean fromCache = false;
 
-        try {
-            String resp = fetchDetail();
-            Document doc = Jsoup.parse(resp);
-            boolean loggedin = LoginHelper.checkLoggedin(doc);
-            if (!loggedin) {
-                int status = new LoginHelper().login();
-                if (status == Constants.STATUS_FAIL_ABORT) {
-                    eventStatus = Constants.STATUS_FAIL_RELOGIN;
-                    eventMessage = "请重新登录";
-                } else if (status == Constants.STATUS_SUCCESS) {
-                    resp = fetchDetail();
-                    doc = Jsoup.parse(resp);
-                    loggedin = LoginHelper.checkLoggedin(doc);
-                }
+        boolean cacheable = HiUtils.isValidId(mTid)
+                && TextUtils.isEmpty(mAuthorId)
+                && TextUtils.isEmpty(mGotoPostId)
+                && mPage > 0;
+
+        if (mUseCache && cacheable) {
+            ThreadPreloadCache.CacheEntry entry = ThreadPreloadCache.getInstance().get(mTid, mPage);
+            if (entry == null && ThreadPreloadManager.getInstance().awaitInFlight(mTid, mPage, 4000)) {
+                entry = ThreadPreloadCache.getInstance().get(mTid, mPage);
             }
-            if (loggedin) {
-                String tid = HiUtils.isValidId(mTid) ? mTid : Utils.getMiddleString(resp, "tid = parseInt('", "')");
-                data = HiParserThreadDetail.parse(mCtx, doc, tid);
-                if (data == null || data.getCount() == 0) {
-                    eventStatus = Constants.STATUS_FAIL_ABORT;
-                    eventMessage = "页面加载失败";
-                } else {
-                    eventStatus = Constants.STATUS_SUCCESS;
-                }
+            if (entry != null && entry.data != null && entry.data.getCount() > 0) {
+                data = entry.data;
+                fromCache = true;
+                ThreadPreloadManager.getInstance().preloadImagesForPage(data, 0);
             }
-        } catch (Exception e) {
-            NetworkError networkError = OkHttpHelper.getErrorMessage(e);
-            eventStatus = Constants.STATUS_FAIL;
-            eventMessage = networkError.getMessage();
-            eventDetail = networkError.getDetail();
         }
 
-        long delta = System.currentTimeMillis() - start;
-        if (delta < MIN_JOB_TIME_MS) {
-            Thread.sleep(MIN_JOB_TIME_MS - delta);
+        if (!fromCache) {
+            try {
+                String resp = fetchDetail();
+                Document doc = Jsoup.parse(resp);
+                boolean loggedin = LoginHelper.checkLoggedin(doc);
+                if (!loggedin) {
+                    int status = new LoginHelper().login();
+                    if (status == Constants.STATUS_FAIL_ABORT) {
+                        eventStatus = Constants.STATUS_FAIL_RELOGIN;
+                        eventMessage = "请重新登录";
+                    } else if (status == Constants.STATUS_SUCCESS) {
+                        resp = fetchDetail();
+                        doc = Jsoup.parse(resp);
+                        loggedin = LoginHelper.checkLoggedin(doc);
+                    }
+                }
+                if (loggedin) {
+                    String tid = HiUtils.isValidId(mTid) ? mTid : Utils.getMiddleString(resp, "tid = parseInt('", "')");
+                    data = HiParserThreadDetail.parse(mCtx, doc, tid, !mSilent);
+                    if (data == null || data.getCount() == 0) {
+                        eventStatus = Constants.STATUS_FAIL_ABORT;
+                        eventMessage = "页面加载失败";
+                    } else {
+                        eventStatus = Constants.STATUS_SUCCESS;
+                        if (TextUtils.isEmpty(mAuthorId) && HiUtils.isValidId(data.getTid()) && data.getPage() > 0) {
+                            ThreadPreloadCache.getInstance().put(data.getTid(), data.getPage(), resp, data, -1);
+                            ThreadPreloadManager.getInstance().preloadImagesForPage(data, 0);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                NetworkError networkError = OkHttpHelper.getErrorMessage(e);
+                eventStatus = Constants.STATUS_FAIL;
+                eventMessage = networkError.getMessage();
+                eventDetail = networkError.getDetail();
+            }
+        }
+
+        if (!fromCache && !mSilent) {
+            long delta = System.currentTimeMillis() - start;
+            if (delta < MIN_JOB_TIME_MS) {
+                Thread.sleep(MIN_JOB_TIME_MS - delta);
+            }
         }
 
         mEvent.mData = data;
@@ -107,6 +147,7 @@ public class ThreadDetailJob extends BaseJob {
         mEvent.mMessage = eventMessage;
         mEvent.mDetail = eventDetail;
         mEvent.mAuthorId = mAuthorId;
+        mEvent.mFromCache = fromCache;
         EventBus.getDefault().postSticky(mEvent);
 
         if (data != null && data.getPage() == data.getLastPage()

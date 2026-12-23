@@ -41,6 +41,7 @@ import net.jejer.hipda.bean.NotificationBean;
 import net.jejer.hipda.bean.PostBean;
 import net.jejer.hipda.bean.ThreadBean;
 import net.jejer.hipda.bean.ThreadListBean;
+import net.jejer.hipda.cache.ThreadPreloadManager;
 import net.jejer.hipda.db.HistoryDao;
 import net.jejer.hipda.glide.GlideHelper;
 import net.jejer.hipda.job.EventCallback;
@@ -195,6 +196,9 @@ public class ThreadListFragment extends BaseFragment
                 swipeLayout.setRefreshing(false);
                 mLoadingView.setState(ContentLoadingView.CONTENT);
                 hideFooter();
+                if (mRecyclerView != null) {
+                    mRecyclerView.post(this::schedulePreload);
+                }
             }
         }
         if (getActivity() != null && getActivity() instanceof MainFrameActivity) {
@@ -384,6 +388,36 @@ public class ThreadListFragment extends BaseFragment
                 }
             }
         }
+
+        @Override
+        public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+            super.onScrollStateChanged(recyclerView, newState);
+            if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                schedulePreload();
+            }
+        }
+    }
+
+    private void schedulePreload() {
+        if (mThreadBeans == null || mThreadBeans.isEmpty() || mRecyclerView == null) {
+            return;
+        }
+        LinearLayoutManager lm = (LinearLayoutManager) mRecyclerView.getLayoutManager();
+        int headerCount = mThreadListAdapter != null ? mThreadListAdapter.getHeaderCount() : 0;
+        int first = 0;
+        int last = Math.min(10, mThreadBeans.size() - 1);
+        if (lm != null) {
+            int fv = lm.findFirstVisibleItemPosition();
+            int lv = lm.findLastVisibleItemPosition();
+            if (fv >= 0) {
+                first = Math.max(0, fv - headerCount);
+            }
+            if (lv >= fv && lv >= 0) {
+                last = Math.min(mThreadBeans.size() - 1, Math.max(0, lv - headerCount));
+            }
+        }
+        ThreadPreloadManager.getInstance().updateThreadList(
+                "forum_" + mForumId, new ArrayList<>(mThreadBeans), first, last);
     }
 
     private class OnItemClickListener implements RecyclerItemClickListener.OnItemClickListener {
@@ -610,6 +644,9 @@ public class ThreadListFragment extends BaseFragment
             }
 
             showNotification();
+            if (mRecyclerView != null) {
+                mRecyclerView.post(ThreadListFragment.this::schedulePreload);
+            }
 
             if (mPage <= 5 && mThreadBeans.size() < MIN_TREADS_IN_PAGE) {
                 if (mPage == 1 && mThreadBeans.size() == 0)

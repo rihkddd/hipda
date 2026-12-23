@@ -14,6 +14,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.ConcurrentHashMap;
 
 import androidx.annotation.NonNull;
 import okhttp3.OkHttpClient;
@@ -25,6 +26,8 @@ import okhttp3.ResponseBody;
  * Created by GreenSkinMonster on 2019-02-25.
  */
 public class AvatarStreamFetcher implements DataFetcher<InputStream> {
+    private static final ConcurrentHashMap<String, Object> FILE_LOCKS = new ConcurrentHashMap<>();
+
     private final OkHttpClient client;
     private ResponseBody responseBody;
 
@@ -55,18 +58,10 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
                 throw new IOException("cannot get avatar file");
             }
             if (refetch(f)) {
-                if (!f.exists() || f.delete()) {
-                    Request request = getRequest();
-                    Response response = client.newCall(request).execute();
-                    responseBody = response.body();
-
-                    if (!response.isSuccessful()) {
-                        if (response.code() == 404) {
-                            if (!f.createNewFile())
-                                Logger.e("create file failed : " + f.getName());
-                        }
-                    } else {
-                        saveAvatar(response, f);
+                Object lock = getFileLock(f.getName());
+                synchronized (lock) {
+                    if (refetch(f)) {
+                        fetchAndSaveAvatar(f);
                     }
                 }
             }
@@ -84,19 +79,75 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
         }
     }
 
-    private void saveAvatar(Response response, File f) {
+    private static Object getFileLock(String key) {
+        Object lock = FILE_LOCKS.get(key);
+        if (lock == null) {
+            Object newLock = new Object();
+            Object existing = FILE_LOCKS.putIfAbsent(key, newLock);
+            lock = existing != null ? existing : newLock;
+        }
+        return lock;
+    }
+
+    private void fetchAndSaveAvatar(File f) {
+        Response response = null;
+        try {
+            Request request = getRequest();
+            response = client.newCall(request).execute();
+            responseBody = response.body();
+
+            if (!response.isSuccessful()) {
+                if (response.code() == 404) {
+                    if (f.exists() && f.length() > 0) {
+                        f.delete();
+                    }
+                    if (!f.exists()) {
+                        if (!f.createNewFile()) {
+                            Logger.e("create file failed : " + f.getName());
+                        }
+                    } else {
+                        f.setLastModified(System.currentTimeMillis());
+                    }
+                }
+                // On 429/503/other errors, preserve any existing stale cached avatar file
+            } else {
+                saveAvatarSafely(response, f);
+            }
+        } catch (Exception e) {
+            // Preserve existing stale avatar file on network failure
+            Logger.d("Avatar fetch failed for " + stringUrl + ": " + e.getMessage());
+        } finally {
+            if (response != null && response.body() != null) {
+                response.body().close();
+            }
+        }
+    }
+
+    private void saveAvatarSafely(Response response, File f) {
+        File tmpFile = new File(f.getParentFile(), f.getName() + ".tmp");
         try (InputStream is = response.body().byteStream();
              BufferedInputStream input = new BufferedInputStream(is);
-             OutputStream output = new FileOutputStream(f)) {
+             OutputStream output = new FileOutputStream(tmpFile)) {
             int count;
             byte[] data = new byte[4096];
             while ((count = input.read(data)) != -1) {
                 output.write(data, 0, count);
             }
             output.flush();
+            if (tmpFile.length() > 0) {
+                if (f.exists()) {
+                    f.delete();
+                }
+                if (!tmpFile.renameTo(f)) {
+                    Logger.e("rename avatar temp file failed : " + f.getName());
+                }
+            } else {
+                tmpFile.delete();
+            }
         } catch (Exception e) {
-            if (f.exists())
-                f.delete();
+            if (tmpFile.exists()) {
+                tmpFile.delete();
+            }
         }
     }
 

@@ -40,6 +40,8 @@ import com.mikepenz.iconics.IconicsDrawable;
 import net.jejer.hipda.R;
 import net.jejer.hipda.async.TaskHelper;
 import net.jejer.hipda.bean.HiSettingsHelper;
+import net.jejer.hipda.cache.ThreadPreloadCache;
+import net.jejer.hipda.cache.ThreadPreloadManager;
 import net.jejer.hipda.glide.GlideHelper;
 import net.jejer.hipda.okhttp.OkHttpHelper;
 import net.jejer.hipda.ui.SettingActivity;
@@ -344,6 +346,8 @@ public class SettingNestedFragment extends BaseSettingFragment {
                                     try {
                                         OkHttpHelper.getInstance().clearCookies();
                                         Utils.clearOkhttpCache();
+                                        ThreadPreloadManager.getInstance().cancelAll();
+                                        ThreadPreloadCache.getInstance().clear();
                                     } catch (Exception ex) {
                                         error = ex;
                                     }

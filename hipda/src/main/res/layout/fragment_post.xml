@@ -121,7 +121,7 @@
             android:layout_height="match_parent"
             android:layout_alignParentBottom="true"
             android:layout_marginBottom="2dp"
-            android:layout_toLeftOf="@+id/countdown_button"
+            android:layout_toLeftOf="@+id/ib_add_image"
             android:layout_toRightOf="@+id/ib_emoji_switch"
             android:background="@drawable/edittext_background"
             android:gravity="bottom"
@@ -131,6 +131,20 @@
             android:scrollbars="vertical"
             android:textSize="16sp"
             app:emojiSize="26sp" />
+
+        <ImageButton
+            android:id="@+id/ib_add_image"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_alignBottom="@+id/et_reply"
+            android:layout_toLeftOf="@+id/countdown_button"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:layout_marginLeft="4dp"
+            android:layout_marginRight="4dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/action_upload_img"
+            android:scaleType="fitCenter" />
 
         <net.jejer.hipda.ui.widget.CountdownButton
             android:id="@+id/countdown_button"

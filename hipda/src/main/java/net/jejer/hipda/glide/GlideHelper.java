@@ -46,8 +46,9 @@ public class GlideHelper {
     public static File SYSTEM_AVATAR_FILE;
     public static File DEFAULT_AVATAR_FILE;
 
-    final static long AVATAR_CACHE_MILLS = 3 * 24 * 60 * 60 * 1000;
-    final static long AVATAR_404_CACHE_MILLS = 24 * 60 * 60 * 1000;
+    // Cache avatars for 30 days and 404 placeholders for 7 days to minimize server load
+    final static long AVATAR_CACHE_MILLS = 30L * 24 * 60 * 60 * 1000;
+    final static long AVATAR_404_CACHE_MILLS = 7L * 24 * 60 * 60 * 1000;
 
     public static void loadAvatar(BaseFragment fragment, ImageView view, String avatarUrl) {
         if (isOkToLoad(fragment)) {

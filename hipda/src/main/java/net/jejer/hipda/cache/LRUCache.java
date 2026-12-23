@@ -83,6 +83,10 @@ public class LRUCache<K, V> {
         map.put(key, value);
     }
 
+    public synchronized V remove(K key) {
+        return map.remove(key);
+    }
+
     /**
      * Clears the cache.
      */

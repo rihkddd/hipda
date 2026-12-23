@@ -143,8 +143,14 @@ public class MainFrameActivity extends BaseActivity {
         updateFabGravity();
 
         mNetworkReceiver = new NetworkStateReceiver();
-        registerReceiver(mNetworkReceiver,
-                new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(mNetworkReceiver,
+                    new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION),
+                    Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(mNetworkReceiver,
+                    new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
+        }
 
         if (savedInstanceState == null) {
             TaskHelper.updateImageHost();

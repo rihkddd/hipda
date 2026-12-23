@@ -102,6 +102,11 @@ public class GlideImageJob extends BaseJob {
     }
 
     private void processFile(ImageInfo imageInfo, File cacheFile) {
+        processImageFile(mUrl, imageInfo, cacheFile);
+        EventBus.getDefault().post(new GlideImageEvent(mUrl, 100, ImageInfo.SUCCESS));
+    }
+
+    public static void processImageFile(String url, ImageInfo imageInfo, File cacheFile) {
         if (!imageInfo.isSuccess()) {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
@@ -130,7 +135,6 @@ public class GlideImageJob extends BaseJob {
                 height = options.outWidth;
             }
 
-            imageInfo.setStatus(ImageInfo.SUCCESS);
             imageInfo.setProgress(100);
             imageInfo.setPath(cacheFile.getPath());
             imageInfo.setWidth(width);
@@ -139,9 +143,9 @@ public class GlideImageJob extends BaseJob {
             imageInfo.setFileSize(cacheFile.length());
             if (orientation > 0)
                 imageInfo.setOrientation(orientation);
-            ImageContainer.markImageReady(mUrl, imageInfo);
+            imageInfo.setStatus(ImageInfo.SUCCESS);
+            ImageContainer.markImageReady(url, imageInfo);
         }
-        EventBus.getDefault().post(new GlideImageEvent(mUrl, 100, ImageInfo.SUCCESS));
     }
 
     @Override

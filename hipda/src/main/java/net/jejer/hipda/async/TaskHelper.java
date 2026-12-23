@@ -11,6 +11,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
 import net.jejer.hipda.bean.HiSettingsHelper;
+import net.jejer.hipda.cache.ThreadPreloadCache;
 import net.jejer.hipda.db.ContentDao;
 import net.jejer.hipda.db.HistoryDao;
 import net.jejer.hipda.okhttp.OkHttpHelper;
@@ -45,6 +46,7 @@ public class TaskHelper {
                 public void run() {
                     ContentDao.cleanup();
                     HistoryDao.cleanup();
+                    ThreadPreloadCache.getInstance().cleanup();
                     Utils.cleanPictures();
                     Utils.cleanTempUploadFiles();
                     //FavoriteHelper.getInstance().fetchMyFavorites();

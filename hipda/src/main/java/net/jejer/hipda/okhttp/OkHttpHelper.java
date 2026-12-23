@@ -9,6 +9,8 @@ import com.bumptech.glide.Glide;
 import net.gotev.cookiestore.SharedPreferencesCookieStore;
 import net.gotev.cookiestore.okhttp.JavaNetCookieJar;
 import net.jejer.hipda.bean.HiSettingsHelper;
+import net.jejer.hipda.cache.ThreadPreloadCache;
+import net.jejer.hipda.cache.ThreadPreloadManager;
 import net.jejer.hipda.ui.HiApplication;
 import net.jejer.hipda.utils.Connectivity;
 import net.jejer.hipda.utils.HiUtils;
@@ -316,6 +318,8 @@ public class OkHttpHelper {
     public void clearCookies() {
         if (mCookiestore != null)
             mCookiestore.removeAll();
+        ThreadPreloadManager.getInstance().cancelAll();
+        ThreadPreloadCache.getInstance().clear();
     }
 
     public boolean hasAuthCookie() {

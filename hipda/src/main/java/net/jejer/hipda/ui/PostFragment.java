@@ -86,6 +86,7 @@ public class PostFragment extends BaseFragment {
     public static final String ARG_QUOTE_TEXT_KEY = "quote_text";
     public static final String ARG_MODE_KEY = "mode";
     public static final String ARG_PARENT_ID = "parent_id";
+    public static final String ARG_AUTO_PICK_IMAGE = "auto_pick_image";
 
     public static final String BUNDLE_POSITION_KEY = "content_position";
 
@@ -125,6 +126,7 @@ public class PostFragment extends BaseFragment {
     private Map<Uri, UploadImage> mUploadImages = new LinkedHashMap<>();
     private long mLastSavedTime = -1;
     private boolean mDeleteMode = false;
+    private boolean mAutoPickImage = false;
 
     private ActivityResultLauncher<String> mImageSelector;
 
@@ -163,6 +165,9 @@ public class PostFragment extends BaseFragment {
         }
         if (getArguments().containsKey(ARG_PARENT_ID)) {
             mParentSessionId = getArguments().getString(ARG_PARENT_ID);
+        }
+        if (getArguments().containsKey(ARG_AUTO_PICK_IMAGE)) {
+            mAutoPickImage = getArguments().getBoolean(ARG_AUTO_PICK_IMAGE, false);
         }
 
         mImageSelector = registerForActivityResult(
@@ -252,6 +257,24 @@ public class PostFragment extends BaseFragment {
         mIbEmojiSwitch = view.findViewById(R.id.ib_emoji_switch);
         setUpEmojiPopup(mEtContent, mIbEmojiSwitch);
 
+        ImageButton ibAddImage = view.findViewById(R.id.ib_add_image);
+        if (ibAddImage != null) {
+            ibAddImage.setImageDrawable(new IconicsDrawable(getActivity(), GoogleMaterial.Icon.gmd_add_a_photo)
+                    .sizeDp(24).color(Color.GRAY));
+            ibAddImage.setOnClickListener(new OnSingleClickListener() {
+                @Override
+                public void onSingleClick(View v) {
+                    if (mPrePostInfo == null) {
+                        mAutoPickImage = true;
+                        fetchPrePostInfo(false);
+                        UIUtils.toast("正在准备上传环境，请稍候...");
+                    } else {
+                        showImageSelector();
+                    }
+                }
+            });
+        }
+
         setActionBarTitle(R.string.action_reply);
 
         switch (mMode) {
@@ -307,7 +330,7 @@ public class PostFragment extends BaseFragment {
                     mEtSubject.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_UP, 0, 0, 0));
                 }
             }, 100);
-        } else {
+        } else if (!mAutoPickImage) {
             (new Handler()).postDelayed(new Runnable() {
                 public void run() {
                     mEtContent.requestFocus();
@@ -643,6 +666,10 @@ public class PostFragment extends BaseFragment {
                 setupPrePostInfo();
                 if (mFetchInfoCount > 1)
                     UIUtils.toast("收集信息成功");
+                if (mAutoPickImage) {
+                    mAutoPickImage = false;
+                    showImageSelector();
+                }
             } else {
                 if (getView() != null) {
                     mSnackbar = UIUtils.makeSnackbar(getView(), "收集信息失败 : " + message, Snackbar.LENGTH_LONG,
