@@ -103,9 +103,11 @@ import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import okhttp3.Request;
 
-public class ThreadDetailFragment extends BaseFragment {
+public class ThreadDetailFragment extends BaseFragment
+        implements SwipeRefreshLayout.OnRefreshListener {
     public static final String ARG_TID_KEY = "tid";
     public static final String ARG_PID_KEY = "pid";
     public static final String ARG_AUTHOR_ID_KEY = "author_id";
@@ -166,6 +168,7 @@ public class ThreadDetailFragment extends BaseFragment {
     private boolean mFooterLoading = false;
 
     private HiProgressDialog mPostProgressDialog;
+    private SwipeRefreshLayout mSwipeLayout;
     private ContentLoadingView mLoadingView;
     final private ThreadDetailEventCallback mEventCallback = new ThreadDetailEventCallback();
     private MenuItem mShowAllMenuItem;
@@ -267,6 +270,11 @@ public class ThreadDetailFragment extends BaseFragment {
             }
         });
 
+        mSwipeLayout = view.findViewById(R.id.swipe_container);
+        mSwipeLayout.setOnRefreshListener(this);
+        mSwipeLayout.setColorSchemeColors(ColorHelper.getSwipeColor(getActivity()));
+        mSwipeLayout.setProgressBackgroundColorSchemeColor(ColorHelper.getSwipeBackgroundColor(getActivity()));
+
         mLoadingView = view.findViewById(R.id.content_loading);
         mLoadingView.setErrorStateListener(new View.OnClickListener() {
             @Override
@@ -348,10 +356,11 @@ public class ThreadDetailFragment extends BaseFragment {
             EventBus.getDefault().register(this);
         if (!mInloading) {
             if (mDetailAdapter.getDataCount() == 0) {
-                if (!tryLoadFromMemoryCache()) {
-                    loadInitialPage();
-                }
+                loadInitialPage();
             } else {
+                if (mSwipeLayout != null) {
+                    mSwipeLayout.setRefreshing(false);
+                }
                 mLoadingView.setState(ContentLoadingView.CONTENT);
             }
         }
@@ -525,14 +534,7 @@ public class ThreadDetailFragment extends BaseFragment {
         }
     }
 
-    private boolean tryLoadFromMemoryCache() {
-        if (isInAuthorOnlyMode() || !TextUtils.isEmpty(mGotoPostId) || !HiUtils.isValidId(mTid) || mGotoPage <= 0) {
-            return false;
-        }
-        ThreadPreloadCache.CacheEntry entry = ThreadPreloadCache.getInstance().getMemoryOnly(mTid, mGotoPage);
-        if (entry == null || entry.data == null || entry.data.getCount() == 0) {
-            return false;
-        }
+    private void applyCachedEntry(ThreadPreloadCache.CacheEntry entry) {
         DetailListBean details = entry.data;
         mMaxPostInPage = HiSettingsHelper.getInstance().getMaxPostsInPage();
         if (details.getTitle() != null && !details.getTitle().isEmpty()) {
@@ -544,6 +546,9 @@ public class ThreadDetailFragment extends BaseFragment {
 
         mInloading = false;
         mDataReceived = true;
+        if (mSwipeLayout != null) {
+            mSwipeLayout.setRefreshing(false);
+        }
         mLoadingView.setState(ContentLoadingView.CONTENT);
         showMainFab();
         mGotoPage = details.getPage();
@@ -567,16 +572,49 @@ public class ThreadDetailFragment extends BaseFragment {
         if (entry.needsSilentRefresh(System.currentTimeMillis())) {
             startSilentRefresh(details.getPage());
         }
-        return true;
     }
 
     private void loadInitialPage() {
         mInloading = true;
-        mLoadingView.setState(ContentLoadingView.LOADING);
-        startJob(mGotoPage, FETCH_NORMAL, POSITION_NORMAL);
+        if (!isInAuthorOnlyMode() && TextUtils.isEmpty(mGotoPostId) && HiUtils.isValidId(mTid) && mGotoPage > 0) {
+            final int targetPage = mGotoPage;
+            ThreadPreloadCache.getInstance().loadThreadPage(mTid, targetPage, entry -> {
+                if (!isAdded() || getActivity() == null) {
+                    return;
+                }
+                if (entry != null && entry.data != null && entry.data.getCount() > 0 && mDetailAdapter.getDataCount() == 0) {
+                    applyCachedEntry(entry);
+                } else if (mDetailAdapter.getDataCount() == 0) {
+                    mLoadingView.setState(ContentLoadingView.LOADING);
+                    startJob(targetPage, FETCH_NORMAL, POSITION_NORMAL);
+                }
+            });
+        } else {
+            mLoadingView.setState(ContentLoadingView.LOADING);
+            startJob(mGotoPage, FETCH_NORMAL, POSITION_NORMAL);
+        }
+    }
+
+    @Override
+    public void onRefresh() {
+        if (mInloading) {
+            return;
+        }
+        int targetPage = mViewBeginPage > 0 ? mViewBeginPage : (mGotoPage > 0 ? mGotoPage : 1);
+        mGotoPage = targetPage;
+        mInloading = true;
+        if (mDetailAdapter.getDataCount() > 0) {
+            mLoadingView.setState(ContentLoadingView.CONTENT);
+        } else {
+            mLoadingView.setState(ContentLoadingView.LOAD_NOW);
+        }
+        startJob(mGotoPage, FETCH_REFRESH, POSITION_NORMAL);
     }
 
     private void refresh() {
+        if (mGotoPage <= 0 && mGotoPage != LAST_PAGE) {
+            mGotoPage = mViewBeginPage > 0 ? mViewBeginPage : 1;
+        }
         mInloading = true;
         mLoadingView.setState(ContentLoadingView.LOADING);
         startJob(mGotoPage, FETCH_REFRESH, POSITION_NORMAL);
@@ -591,7 +629,7 @@ public class ThreadDetailFragment extends BaseFragment {
         if (page <= 0 || isInAuthorOnlyMode()) {
             return;
         }
-        ThreadDetailJob job = new ThreadDetailJob(getActivity(), mSessionId, mTid, mAuthorId, null, page, FETCH_REFRESH, POSITION_NORMAL, false, true);
+        ThreadDetailJob job = new ThreadDetailJob(getActivity(), mSessionId, mTid, mAuthorId, null, page, FETCH_REFRESH, POSITION_NORMAL, true);
         JobMgr.addJob(job);
     }
 
@@ -1526,6 +1564,9 @@ public class ThreadDetailFragment extends BaseFragment {
                 mRecyclerView.setFooterState(XFooterView.STATE_ERROR);
             } else {
                 mInloading = false;
+                if (mSwipeLayout != null) {
+                    mSwipeLayout.setRefreshing(false);
+                }
                 if (mDetailAdapter.getDataCount() == 0) {
                     mLoadingView.setState(ContentLoadingView.ERROR);
                 }
@@ -1593,6 +1634,9 @@ public class ThreadDetailFragment extends BaseFragment {
                 mRecyclerView.post(() -> mDetailAdapter.addDatas(details));
             } else {
                 mInloading = false;
+                if (mSwipeLayout != null) {
+                    mSwipeLayout.setRefreshing(false);
+                }
                 mLoadingView.setState(ContentLoadingView.CONTENT);
             }
 
@@ -1619,12 +1663,6 @@ public class ThreadDetailFragment extends BaseFragment {
 
             if (!isInAuthorOnlyMode()) {
                 ThreadPreloadManager.getInstance().preloadAdjacentPages(mTid, details.getPage(), mMaxPage);
-                if (event.mFromCache) {
-                    ThreadPreloadCache.CacheEntry entry = ThreadPreloadCache.getInstance().getMemoryOnly(mTid, details.getPage());
-                    if (entry != null && entry.needsSilentRefresh(System.currentTimeMillis())) {
-                        startSilentRefresh(details.getPage());
-                    }
-                }
             }
         }
 
@@ -1634,6 +1672,9 @@ public class ThreadDetailFragment extends BaseFragment {
                 return;
             }
             mInloading = false;
+            if (mSwipeLayout != null) {
+                mSwipeLayout.setRefreshing(false);
+            }
             mDetailAdapter.clear();
             mLoadingView.setState(ContentLoadingView.NOT_LOGIN);
         }
@@ -1674,18 +1715,18 @@ public class ThreadDetailFragment extends BaseFragment {
             DetailListBean details = postResult.getDetailListBean();
             if (details != null) {
                 mCache.put(details);
-                ThreadPreloadCache.getInstance().put(mTid, details.getPage(), null, details, -1);
+                ThreadPreloadCache.getInstance().putThreadPage(mTid, details.getPage(), null, details, -1);
             } else {
-                ThreadPreloadCache.getInstance().invalidate(mTid);
+                ThreadPreloadCache.getInstance().invalidateThread(mTid);
             }
 
             if (event.mMode == PostHelper.MODE_VOTE_POLL) {
-                ThreadPreloadCache.getInstance().invalidate(mTid);
+                ThreadPreloadCache.getInstance().invalidateThread(mTid);
                 mGotoPage = 1;
                 mGotoFloor = FIRST_FLOOR_OF_PAGE;
                 showOrLoadPage(true);
             } else if (postResult.isDelete()) {
-                ThreadPreloadCache.getInstance().invalidate(mTid);
+                ThreadPreloadCache.getInstance().invalidateThread(mTid);
                 if (mGotoFloor == 1) {
                     //re-post event to thread list
                     event.mSessionId = "";

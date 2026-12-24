@@ -53,9 +53,9 @@ public class JobMgr {
 
         jobManager = new JobManager(new Configuration.Builder(HiApplication.getAppContext())
                 .customLogger(logger)
-                .minConsumerCount(1)
-                .maxConsumerCount(3)
-                .loadFactor(2)
+                .minConsumerCount(2)
+                .maxConsumerCount(4)
+                .loadFactor(1)
                 .build());
         glideJobManager = new JobManager(new Configuration.Builder(HiApplication.getAppContext())
                 .customLogger(logger)

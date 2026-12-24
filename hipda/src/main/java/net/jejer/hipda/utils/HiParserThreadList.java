@@ -19,9 +19,17 @@ public class HiParserThreadList {
     private static long HOLD_FETCH_NOTIFY = 0;
 
     public static ThreadListBean parse(Context context, Document doc) {
+        return parse(context, doc, true);
+    }
 
-        new Thread(new ParseNotifyRunnable(context, doc)).start();
-        HiSettingsHelper.updateMobileNetworkStatus(context);
+    public static ThreadListBean parse(Context context, Document doc, boolean parseNotify) {
+
+        if (parseNotify) {
+            new Thread(new ParseNotifyRunnable(context, doc)).start();
+        }
+        if (context != null) {
+            HiSettingsHelper.updateMobileNetworkStatus(context);
+        }
 
         ThreadListBean threads = new ThreadListBean();
 

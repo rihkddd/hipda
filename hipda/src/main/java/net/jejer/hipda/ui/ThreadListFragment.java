@@ -41,6 +41,7 @@ import net.jejer.hipda.bean.NotificationBean;
 import net.jejer.hipda.bean.PostBean;
 import net.jejer.hipda.bean.ThreadBean;
 import net.jejer.hipda.bean.ThreadListBean;
+import net.jejer.hipda.cache.ThreadPreloadCache;
 import net.jejer.hipda.cache.ThreadPreloadManager;
 import net.jejer.hipda.db.HistoryDao;
 import net.jejer.hipda.glide.GlideHelper;
@@ -85,6 +86,7 @@ public class ThreadListFragment extends BaseFragment
     private int mPage = 1;
     private ThreadListAdapter mThreadListAdapter;
     private List<ThreadBean> mThreadBeans = new ArrayList<>();
+    private List<ThreadBean> mPendingSilentThreads = null;
     private XRecyclerView mRecyclerView;
     private boolean mInloading = false;
     private HiProgressDialog postProgressDialog;
@@ -124,7 +126,21 @@ public class ThreadListFragment extends BaseFragment
         View view = inflater.inflate(R.layout.fragment_thread_list, parent, false);
         mRecyclerView = view.findViewById(R.id.rv_threads);
         mRecyclerView.setHasFixedSize(true);
-        mRecyclerView.setLayoutManager(new LinearLayoutManager(getActivity()));
+        mRecyclerView.setItemAnimator(null);
+        mRecyclerView.setLayoutManager(new LinearLayoutManager(getActivity()) {
+            @Override
+            public boolean supportsPredictiveItemAnimations() {
+                return false;
+            }
+
+            @Override
+            public void onLayoutChildren(RecyclerView.Recycler recycler, RecyclerView.State state) {
+                try {
+                    super.onLayoutChildren(recycler, state);
+                } catch (IndexOutOfBoundsException ignored) {
+                }
+            }
+        });
         mRecyclerView.addItemDecoration(new SimpleDivider(getActivity()));
 
         RecyclerItemClickListener itemClickListener = new RecyclerItemClickListener(getActivity(), new OnItemClickListener());
@@ -188,10 +204,20 @@ public class ThreadListFragment extends BaseFragment
             EventBus.getDefault().register(this);
         if (!mInloading) {
             if (mThreadBeans.size() == 0) {
-                mLoadingView.setState(ContentLoadingView.LOAD_NOW);
                 mInloading = true;
-                ThreadListJob job = new ThreadListJob(getActivity(), mSessionId, mForumId, mPage);
-                JobMgr.addJob(job);
+                String cacheKey = ThreadPreloadCache.makeForumKey(mForumId);
+                ThreadPreloadCache.getInstance().loadForumList(cacheKey, cachedList -> {
+                    if (!isAdded() || getActivity() == null) {
+                        return;
+                    }
+                    if (cachedList != null && !cachedList.getThreads().isEmpty() && mThreadBeans.isEmpty()) {
+                        applyCachedThreadList(cachedList);
+                        JobMgr.addJob(new ThreadListJob(getActivity(), mSessionId, mForumId, mPage, true));
+                    } else if (mThreadBeans.isEmpty()) {
+                        mLoadingView.setState(ContentLoadingView.LOAD_NOW);
+                        JobMgr.addJob(new ThreadListJob(getActivity(), mSessionId, mForumId, mPage, false));
+                    }
+                });
             } else {
                 swipeLayout.setRefreshing(false);
                 mLoadingView.setState(ContentLoadingView.CONTENT);
@@ -206,6 +232,18 @@ public class ThreadListFragment extends BaseFragment
         }
         if (LoginHelper.isLoggedIn()) {
             showNotification();
+        }
+    }
+
+    private void applyCachedThreadList(ThreadListBean cachedList) {
+        mThreadBeans.clear();
+        mThreadBeans.addAll(cachedList.getThreads());
+        mThreadListAdapter.setDatas(mThreadBeans);
+        mLoadingView.setState(ContentLoadingView.CONTENT);
+        swipeLayout.setRefreshing(false);
+        hideFooter();
+        if (mMainFab != null) {
+            mMainFab.show();
         }
     }
 
@@ -393,6 +431,15 @@ public class ThreadListFragment extends BaseFragment
         public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
             super.onScrollStateChanged(recyclerView, newState);
             if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                if (mPendingSilentThreads != null) {
+                    List<ThreadBean> pending = mPendingSilentThreads;
+                    mPendingSilentThreads = null;
+                    if (mPage == 1) {
+                        mThreadBeans.clear();
+                        mThreadBeans.addAll(pending);
+                        mThreadListAdapter.setDatas(mThreadBeans);
+                    }
+                }
                 schedulePreload();
             }
         }
@@ -620,12 +667,24 @@ public class ThreadListFragment extends BaseFragment
             }
 
             if (mPage == 1) {
-                mThreadBeans.clear();
-                mThreadBeans.addAll(threads.getThreads());
-                mThreadListAdapter.setDatas(mThreadBeans);
-                mRecyclerView.scrollToTop();
-                mMainFab.show();
-                expandAppBar();
+                boolean wasEmpty = mThreadBeans.isEmpty();
+                if (event.mSilent && !wasEmpty
+                        && mRecyclerView != null
+                        && mRecyclerView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                    mPendingSilentThreads = new ArrayList<>(threads.getThreads());
+                } else {
+                    mPendingSilentThreads = null;
+                    mThreadBeans.clear();
+                    mThreadBeans.addAll(threads.getThreads());
+                    mThreadListAdapter.setDatas(mThreadBeans);
+                    if (!event.mSilent || wasEmpty) {
+                        mRecyclerView.scrollToTop();
+                        expandAppBar();
+                    }
+                }
+                if (mMainFab != null) {
+                    mMainFab.show();
+                }
             } else {
                 for (ThreadBean newthread : threads.getThreads()) {
                     boolean duplicate = false;
@@ -669,10 +728,13 @@ public class ThreadListFragment extends BaseFragment
 
             if (mThreadBeans.size() > 0) {
                 mLoadingView.setState(ContentLoadingView.CONTENT);
+                if (!event.mSilent) {
+                    UIUtils.errorSnack(getView(), event.mMessage, event.mDetail);
+                }
             } else {
                 mLoadingView.setState(ContentLoadingView.ERROR);
+                UIUtils.errorSnack(getView(), event.mMessage, event.mDetail);
             }
-            UIUtils.errorSnack(getView(), event.mMessage, event.mDetail);
         }
 
         @Override

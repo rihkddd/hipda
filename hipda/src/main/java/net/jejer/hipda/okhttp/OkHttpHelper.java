@@ -34,6 +34,7 @@ import okhttp3.Cache;
 import okhttp3.CacheControl;
 import okhttp3.Call;
 import okhttp3.Callback;
+import okhttp3.ConnectionPool;
 import okhttp3.CookieJar;
 import okhttp3.FormBody;
 import okhttp3.OkHttpClient;
@@ -47,7 +48,7 @@ import okhttp3.Response;
  */
 public class OkHttpHelper {
 
-    public final static int CONNECT_TIMEOUT_SECS = 10;
+    public final static int CONNECT_TIMEOUT_SECS = 6;
     public final static int READ_TIMEOUT_SECS = 10;
     public final static int WRITE_TIMEOUT_SECS = 30;
 
@@ -79,6 +80,7 @@ public class OkHttpHelper {
         builder.connectTimeout(OkHttpHelper.CONNECT_TIMEOUT_SECS, TimeUnit.SECONDS)
                 .readTimeout(OkHttpHelper.READ_TIMEOUT_SECS, TimeUnit.SECONDS)
                 .writeTimeout(OkHttpHelper.WRITE_TIMEOUT_SECS, TimeUnit.SECONDS)
+                .connectionPool(new ConnectionPool(10, 5, TimeUnit.MINUTES))
                 .dns(CachedDns.getInstance())
                 .cache(cache)
                 .cookieJar(cookieJar);

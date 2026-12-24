@@ -63,6 +63,7 @@ import net.jejer.hipda.bean.Profile;
 import net.jejer.hipda.bean.ProfileComparator;
 import net.jejer.hipda.glide.GlideHelper;
 import net.jejer.hipda.job.SimpleListJob;
+import net.jejer.hipda.okhttp.CachedDns;
 import net.jejer.hipda.service.NotiHelper;
 import net.jejer.hipda.service.NotiWorker;
 import net.jejer.hipda.ui.widget.BottomDialog;
@@ -170,8 +171,12 @@ public class MainFrameActivity extends BaseActivity {
                 FragmentUtils.show(this, args);
             }
 
-            TaskHelper.runDailyTask(false);
-            NotiWorker.scheduleOrCancelWork();
+            new Handler(getMainLooper()).postDelayed(() -> {
+                if (!isFinishing()) {
+                    TaskHelper.runDailyTask(false);
+                    NotiWorker.scheduleOrCancelWork();
+                }
+            }, 2000);
 
             if (HiApplication.isUpdated()) {
                 HiApplication.setUpdated(false);
@@ -686,6 +691,7 @@ public class MainFrameActivity extends BaseActivity {
     private class NetworkStateReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
+            CachedDns.getInstance().clearCache();
             HiSettingsHelper.updateMobileNetworkStatus(context);
             EventBus.getDefault().post(new NetworkReadyEvent());
         }

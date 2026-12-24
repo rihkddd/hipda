@@ -33,7 +33,7 @@ public abstract class BaseRvAdapter<V> extends RecyclerView.Adapter {
     }
 
     public void setDatas(List<V> datas) {
-        mDatas = datas;
+        mDatas = datas != null ? new ArrayList<>(datas) : new ArrayList<>();
         notifyDataSetChanged();
     }
 
@@ -82,8 +82,8 @@ public abstract class BaseRvAdapter<V> extends RecyclerView.Adapter {
             if (mHeaderView.getParent() != null) {
                 ((ViewGroup) mHeaderView.getParent()).removeView(mHeaderView);
             }
-            notifyItemRemoved(0);
             mHeaderView = null;
+            notifyItemRemoved(0);
         }
     }
 
@@ -105,8 +105,11 @@ public abstract class BaseRvAdapter<V> extends RecyclerView.Adapter {
             if (mFooterView.getParent() != null) {
                 ((ViewGroup) mFooterView.getParent()).removeView(mFooterView);
             }
-            notifyItemRemoved(getItemCount() - 1);
+            int removedPos = getItemCount() - 1;
             mFooterView = null;
+            if (removedPos >= 0) {
+                notifyItemRemoved(removedPos);
+            }
         }
     }
 

@@ -10,4 +10,5 @@ public class ThreadListEvent extends BaseEvent {
     public ThreadListBean mData;
     public int mForumId;
     public int mPage;
+    public boolean mSilent;
 }

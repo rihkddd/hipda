@@ -29,9 +29,9 @@ public class RetryIntercepter implements Interceptor {
             if (Logger.isDebug())
                 Logger.v(url + ", try#" + tryNum);
             try {
-                if (tryNum > 0) {
+                if (tryNum > 1) {
                     try {
-                        Thread.sleep(500);
+                        Thread.sleep(300L * (tryNum - 1));
                     } catch (Exception ignored) {
                     }
                 }

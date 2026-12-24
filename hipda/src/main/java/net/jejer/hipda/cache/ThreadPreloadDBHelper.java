@@ -7,37 +7,35 @@ import android.database.sqlite.SQLiteOpenHelper;
 import net.jejer.hipda.ui.HiApplication;
 
 /**
- * SQLite helper for persistent thread detail HTML cache.
+ * Single-table SQLite helper for persistent HTML cache (both forum lists and thread pages).
  */
 public class ThreadPreloadDBHelper extends SQLiteOpenHelper {
 
     private static final int DATABASE_VERSION = 1;
-    private static final String DATABASE_NAME = "thread_preload_cache.db";
-    public static final String TABLE_NAME = "ThreadPageCache";
+    private static final String DATABASE_NAME = "page_cache.db";
 
+    public static final String TABLE_NAME = "PageCache";
     public static final String COL_CACHE_KEY = "cache_key";
-    public static final String COL_TID = "tid";
-    public static final String COL_PAGE = "page";
+    public static final String COL_GROUP_ID = "group_id";
     public static final String COL_HTML = "html";
     public static final String COL_REPLY_COUNT = "reply_count";
     public static final String COL_UPDATED_AT = "updated_at";
     public static final String COL_ACCESSED_AT = "accessed_at";
 
     private static final String TABLE_CREATE =
-            "CREATE TABLE " + TABLE_NAME + " (" +
+            "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " (" +
                     COL_CACHE_KEY + " TEXT PRIMARY KEY, " +
-                    COL_TID + " TEXT NOT NULL, " +
-                    COL_PAGE + " INTEGER NOT NULL, " +
+                    COL_GROUP_ID + " TEXT NOT NULL, " +
                     COL_HTML + " TEXT NOT NULL, " +
                     COL_REPLY_COUNT + " INTEGER DEFAULT -1, " +
                     COL_UPDATED_AT + " INTEGER NOT NULL, " +
                     COL_ACCESSED_AT + " INTEGER NOT NULL);";
 
-    private static final String INDEX_TID_CREATE =
-            "CREATE INDEX idx_thread_page_tid ON " + TABLE_NAME + " (" + COL_TID + ");";
+    private static final String INDEX_GROUP_CREATE =
+            "CREATE INDEX IF NOT EXISTS idx_page_cache_group ON " + TABLE_NAME + " (" + COL_GROUP_ID + ");";
 
     private static final String INDEX_ACCESSED_CREATE =
-            "CREATE INDEX idx_thread_page_accessed ON " + TABLE_NAME + " (" + COL_ACCESSED_AT + ");";
+            "CREATE INDEX IF NOT EXISTS idx_page_cache_accessed ON " + TABLE_NAME + " (" + COL_ACCESSED_AT + ");";
 
     private static ThreadPreloadDBHelper sInstance;
 
@@ -55,7 +53,7 @@ public class ThreadPreloadDBHelper extends SQLiteOpenHelper {
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL(TABLE_CREATE);
-        db.execSQL(INDEX_TID_CREATE);
+        db.execSQL(INDEX_GROUP_CREATE);
         db.execSQL(INDEX_ACCESSED_CREATE);
     }
 
@@ -63,5 +61,10 @@ public class ThreadPreloadDBHelper extends SQLiteOpenHelper {
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         db.execSQL("DROP TABLE IF EXISTS " + TABLE_NAME);
         onCreate(db);
+    }
+
+    @Override
+    public void onDowngrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        onUpgrade(db, oldVersion, newVersion);
     }
 }

@@ -6,6 +6,7 @@ import android.text.TextUtils;
 import net.jejer.hipda.async.LoginHelper;
 import net.jejer.hipda.bean.HiSettingsHelper;
 import net.jejer.hipda.bean.ThreadListBean;
+import net.jejer.hipda.cache.ThreadPreloadCache;
 import net.jejer.hipda.okhttp.NetworkError;
 import net.jejer.hipda.okhttp.OkHttpHelper;
 import net.jejer.hipda.utils.Constants;
@@ -25,25 +26,34 @@ public class ThreadListJob extends BaseJob {
     private Context mCtx;
     private int mForumId;
     private int mPage;
+    private boolean mSilent;
 
     private ThreadListEvent mEvent;
 
     public ThreadListJob(Context context, String sessionId, int forumId, int page) {
-        super(sessionId);
+        this(context, sessionId, forumId, page, false);
+    }
+
+    public ThreadListJob(Context context, String sessionId, int forumId, int page, boolean silent) {
+        super(sessionId, JobMgr.PRIORITY_HIGH);
         mCtx = context;
         mForumId = forumId;
         mPage = page;
+        mSilent = silent;
 
         mEvent = new ThreadListEvent();
         mEvent.mSessionId = mSessionId;
         mEvent.mForumId = forumId;
         mEvent.mPage = page;
+        mEvent.mSilent = silent;
     }
 
     @Override
     public void onAdded() {
-        mEvent.mStatus = Constants.STATUS_IN_PROGRESS;
-        EventBus.getDefault().postSticky(mEvent);
+        if (!mSilent) {
+            mEvent.mStatus = Constants.STATUS_IN_PROGRESS;
+            EventBus.getDefault().postSticky(mEvent);
+        }
     }
 
     @Override
@@ -54,7 +64,8 @@ public class ThreadListJob extends BaseJob {
         String eventDetail = "";
 
         try {
-            Document doc = Jsoup.parse(fetchForumList());
+            String html = fetchForumList();
+            Document doc = Jsoup.parse(html);
             boolean loggedin = LoginHelper.checkLoggedin(doc);
             if (!loggedin) {
                 int status = new LoginHelper().login();
@@ -62,7 +73,8 @@ public class ThreadListJob extends BaseJob {
                     eventStatus = Constants.STATUS_FAIL_RELOGIN;
                     eventMessage = "请重新登录";
                 } else if (status == Constants.STATUS_SUCCESS) {
-                    doc = Jsoup.parse(fetchForumList());
+                    html = fetchForumList();
+                    doc = Jsoup.parse(html);
                     loggedin = LoginHelper.checkLoggedin(doc);
                 }
             }
@@ -73,6 +85,10 @@ public class ThreadListJob extends BaseJob {
                     eventMessage = "页面加载失败";
                 } else {
                     eventStatus = Constants.STATUS_SUCCESS;
+                    if (mPage == 1 && data.getThreads().size() > 0) {
+                        ThreadPreloadCache.getInstance().putForumList(
+                                ThreadPreloadCache.makeForumKey(mForumId), html, data);
+                    }
                 }
             }
         } catch (Exception e) {
